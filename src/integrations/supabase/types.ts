@@ -14,7 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      genrank_cache: {
+        Row: {
+          body: string
+          cache_key: string
+          fetched_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          cache_key: string
+          fetched_at?: string
+        }
+        Update: {
+          body?: string
+          cache_key?: string
+          fetched_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

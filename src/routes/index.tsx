@@ -120,12 +120,10 @@ function Index() {
 
   const selected = categories.find((c) => c.key === search.c) ?? categories[0] ?? null;
 
-  const totals = useMemo(
-    () => ({
-      questions: categories.reduce((sum, c) => sum + c.questions, 0),
-      brands: categories.reduce((sum, c) => sum + c.brands, 0),
-    }),
-    [categories],
+  const levelCounts = useMemo(
+    () =>
+      levels.map((lv) => ({ level: lv, count: categories.filter((c) => c.level === lv).length })),
+    [levels, categories],
   );
 
   if (result.error) {
@@ -159,10 +157,11 @@ function Index() {
 
   return (
     <Shell>
-      <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
-        <Stat label="카테고리" value={categories.length.toLocaleString("ko-KR")} />
-        <Stat label="질문" value={totals.questions.toLocaleString("ko-KR")} />
-        <Stat label="브랜드" value={totals.brands.toLocaleString("ko-KR")} />
+      <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <Stat label="전체 카테고리" value={categories.length.toLocaleString("ko-KR")} />
+        {levelCounts.slice(0, 3).map((l) => (
+          <Stat key={l.level} label={levelLabel(l.level)} value={l.count.toLocaleString("ko-KR")} />
+        ))}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-6">

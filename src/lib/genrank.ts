@@ -17,7 +17,8 @@ export const genrankInputSchema = z.object({
 });
 export type GenrankInput = z.infer<typeof genrankInputSchema>;
 
-export type GenrankError = "missing_key" | "unauthorized" | "not_found" | "upstream";
+export type GenrankError =
+  "missing_key" | "unauthorized" | "not_found" | "rate_limited" | "upstream";
 export type GenrankResponse = { ok: true; body: string } | { ok: false; error: GenrankError };
 
 export type Category = {
@@ -107,7 +108,8 @@ export function parseMatrix(json: unknown): Matrix {
       for (const cell of arr(r["cells"])) {
         const c = rec(cell);
         const id = str(c["model_id"]);
-        if (id !== "") cells[id] = { trials: num(c["trials"]) ?? 0, mentions: num(c["mentions"]) ?? 0 };
+        if (id !== "")
+          cells[id] = { trials: num(c["trials"]) ?? 0, mentions: num(c["mentions"]) ?? 0 };
       }
       return { rank: num(r["rank"]) ?? i + 1, name: str(r["name"]), cells };
     }),
@@ -115,10 +117,7 @@ export function parseMatrix(json: unknown): Matrix {
 }
 
 export type RankChange =
-  | { kind: "new" }
-  | { kind: "same" }
-  | { kind: "up"; by: number }
-  | { kind: "down"; by: number };
+  { kind: "new" } | { kind: "same" } | { kind: "up"; by: number } | { kind: "down"; by: number };
 
 // A smaller rank number is better: 5위 → 2위 is "up by 3".
 export function rankChange(rank: number, previousRank: number | null): RankChange {

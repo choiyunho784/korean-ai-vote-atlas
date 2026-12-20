@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Minus, RefreshCw, Sparkles } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -14,9 +14,11 @@ import { matrixQuery, rankingsQuery } from "@/lib/genrank.queries";
 import { cn } from "@/lib/utils";
 
 export const ERROR_TEXT: Record<GenrankError, string> = {
-  missing_key: "GenRank API 키가 아직 등록되지 않았어요. GENRANK_API_KEY를 등록하면 데이터가 표시됩니다.",
+  missing_key:
+    "GenRank API 키가 아직 등록되지 않았어요. GENRANK_API_KEY를 등록하면 데이터가 표시됩니다.",
   unauthorized: "GenRank API 키가 올바르지 않아요. 키를 다시 확인해 주세요.",
   not_found: "이 카테고리의 데이터를 찾을 수 없어요.",
+  rate_limited: "지금 요청이 많아 잠시 쉬고 있어요. 1분쯤 뒤에 다시 시도해 주세요.",
   upstream: "GenRank에서 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
 };
 
@@ -114,45 +116,61 @@ export function RankingsCard({ categoryKey }: { categoryKey: string }) {
 }
 
 function RankingList({ rows }: { rows: RankingRow[] }) {
+  const [showAll, setShowAll] = useState(false);
   const max = Math.max(...rows.map((r) => r.score ?? 0), 0);
+  const visible = showAll ? rows : rows.slice(0, TOP_N);
   return (
-    <ol className="space-y-1.5">
-      {rows.map((r) => {
-        const pct = max > 0 && r.score !== null ? Math.max(2, (r.score / max) * 100) : 0;
-        return (
-          <li
-            key={`${r.rank}-${r.name}`}
-            className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-secondary/40 px-3 py-2.5"
-          >
-            <span
-              className={cn(
-                "grid size-9 place-items-center rounded-lg text-sm font-bold tabular-nums",
-                r.rank <= 3 ? "bg-amber/15 text-amber" : "bg-secondary text-muted-foreground",
-              )}
+    <>
+      <ol className="space-y-1.5">
+        {visible.map((r) => {
+          const pct = max > 0 && r.score !== null ? Math.max(2, (r.score / max) * 100) : 0;
+          return (
+            <li
+              key={`${r.rank}-${r.name}`}
+              className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-secondary/40 px-3 py-2.5"
             >
-              {r.rank}
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-sm font-semibold">{r.name}</span>
-                <span className="shrink-0 text-sm font-bold tabular-nums text-primary">
-                  {r.score === null ? "–" : formatScore(r.score)}
-                </span>
+              <span
+                className={cn(
+                  "grid size-9 place-items-center rounded-lg text-sm font-bold tabular-nums",
+                  r.rank <= 3 ? "bg-amber/15 text-amber" : "bg-secondary text-muted-foreground",
+                )}
+              >
+                {r.rank}
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-sm font-semibold">{r.name}</span>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-primary">
+                    {r.score === null ? "–" : formatScore(r.score)}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary">
+                  <div
+                    className="h-full rounded-full bg-linear-to-r from-primary/60 to-primary"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary">
-                <div
-                  className="h-full rounded-full bg-linear-to-r from-primary/60 to-primary"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </div>
-            <Change rank={r.rank} previousRank={r.previousRank} />
-          </li>
-        );
-      })}
-    </ol>
+              <Change rank={r.rank} previousRank={r.previousRank} />
+            </li>
+          );
+        })}
+      </ol>
+      {rows.length > TOP_N && (
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          aria-expanded={showAll}
+          className="mt-3 w-full rounded-xl border border-border bg-secondary/40 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {showAll ? "접기" : `전체 ${rows.length}위까지 보기`}
+        </button>
+      )}
+    </>
   );
 }
+
+const TOP_N = 10;
 
 function formatScore(score: number): string {
   return score.toLocaleString("ko-KR", { maximumFractionDigits: 1 });

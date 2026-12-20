@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   genrankInputSchema,
@@ -9,6 +9,9 @@ import {
   parseRankings,
   rankChange,
 } from "@/lib/genrank";
+
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
+const { isFresh } = await import("@/lib/genrank.server");
 
 describe("GenRank proxy path rules", () => {
   it("allows only the three GenRank endpoints", () => {
@@ -24,7 +27,9 @@ describe("GenRank proxy path rules", () => {
   it("rejects bad input", () => {
     expect(genrankInputSchema.safeParse({ path: "/secrets" }).success).toBe(false);
     expect(genrankInputSchema.safeParse({ path: "/categories", limit: 999 }).success).toBe(false);
-    expect(genrankInputSchema.safeParse({ path: "/categories", language: "ko" }).success).toBe(true);
+    expect(genrankInputSchema.safeParse({ path: "/categories", language: "ko" }).success).toBe(
+      true,
+    );
   });
 });
 
@@ -50,7 +55,14 @@ describe("response parsing", () => {
     expect(
       parseCategories({
         categories: [
-          { key: "k", name_ko: "커피", level: 2, questions: 12, brands: 30, leaders: [{ name: "A" }] },
+          {
+            key: "k",
+            name_ko: "커피",
+            level: 2,
+            questions: 12,
+            brands: 30,
+            leaders: [{ name: "A" }],
+          },
         ],
       }),
     ).toEqual([{ key: "k", name: "커피", level: "2", questions: 12, brands: 30, leaders: ["A"] }]);
@@ -69,5 +81,15 @@ describe("response parsing", () => {
     });
     expect(m.rows[0]?.cells["gpt"]).toEqual({ trials: 5, mentions: 3 });
     expect(parseCategories(null)).toEqual([]);
+  });
+});
+
+describe("cache freshness", () => {
+  it("keeps an answer for 5 minutes", () => {
+    const at = "2026-12-20T03:00:00.000Z";
+    const t = Date.parse(at);
+    expect(isFresh(at, t + 4 * 60 * 1000 + 59_000)).toBe(true);
+    expect(isFresh(at, t + 5 * 60 * 1000)).toBe(false);
+    expect(isFresh("nonsense", t)).toBe(false);
   });
 });

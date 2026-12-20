@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## GenRank data
+- All GenRank API v2 calls go through the `genrank` server function (src/lib/genrank.functions.ts), which holds the key server-side and allow-lists paths. Why: the key must never reach the browser or the repo, and this stack cannot add Edge Functions.
+- Cache GenRank answers in the `genrank_cache` table (server-only, 5 minutes, stale served on upstream failure), never in server memory. Why: GenRank rate-limits to a few requests per minute and server instances share no memory.

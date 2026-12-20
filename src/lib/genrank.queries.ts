@@ -28,7 +28,10 @@ export const rankingsQuery = (key: string) =>
   queryOptions({
     queryKey: ["genrank", "rankings", key, "ko"],
     queryFn: () =>
-      load({ path: `/categories/${encodeURIComponent(key)}/rankings`, language: "ko" }, parseRankings),
+      load(
+        { path: `/categories/${encodeURIComponent(key)}/rankings`, language: "ko" },
+        parseRankings,
+      ),
     staleTime: STALE,
   });
 
