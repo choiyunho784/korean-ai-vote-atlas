@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  genrankInputSchema,
+  isAllowedGenrankPath,
+  mentionRate,
+  parseCategories,
+  parseMatrix,
+  parseRankings,
+  rankChange,
+} from "@/lib/genrank";
+
+describe("GenRank proxy path rules", () => {
+  it("allows only the three GenRank endpoints", () => {
+    expect(isAllowedGenrankPath("/categories")).toBe(true);
+    expect(isAllowedGenrankPath("/categories/coffee-shops/rankings")).toBe(true);
+    expect(isAllowedGenrankPath("/categories/coffee-shops/matrix")).toBe(true);
+    expect(isAllowedGenrankPath("/users")).toBe(false);
+    expect(isAllowedGenrankPath("/categories/../admin/rankings")).toBe(false);
+    expect(isAllowedGenrankPath("/categories/a/rankings?x=1")).toBe(false);
+    expect(isAllowedGenrankPath("//evil.com/categories")).toBe(false);
+  });
+
+  it("rejects bad input", () => {
+    expect(genrankInputSchema.safeParse({ path: "/secrets" }).success).toBe(false);
+    expect(genrankInputSchema.safeParse({ path: "/categories", limit: 999 }).success).toBe(false);
+    expect(genrankInputSchema.safeParse({ path: "/categories", language: "ko" }).success).toBe(true);
+  });
+});
+
+describe("rank change", () => {
+  it("treats a smaller rank number as a rise", () => {
+    expect(rankChange(2, 5)).toEqual({ kind: "up", by: 3 });
+    expect(rankChange(5, 2)).toEqual({ kind: "down", by: 3 });
+    expect(rankChange(3, 3)).toEqual({ kind: "same" });
+    expect(rankChange(1, null)).toEqual({ kind: "new" });
+  });
+});
+
+describe("mention rate", () => {
+  it("is mentions divided by trials", () => {
+    expect(mentionRate({ trials: 10, mentions: 4 })).toBe(0.4);
+    expect(mentionRate({ trials: 0, mentions: 0 })).toBeNull();
+    expect(mentionRate(undefined)).toBeNull();
+  });
+});
+
+describe("response parsing", () => {
+  it("reads the documented shapes", () => {
+    expect(
+      parseCategories({
+        categories: [
+          { key: "k", name_ko: "커피", level: 2, questions: 12, brands: 30, leaders: [{ name: "A" }] },
+        ],
+      }),
+    ).toEqual([{ key: "k", name: "커피", level: "2", questions: 12, brands: 30, leaders: ["A"] }]);
+    expect(
+      parseRankings({
+        meta: { week_start: "2026-12-14" },
+        rankings: [{ rank: 1, name: "A", score: 88.5, previous_rank: null }],
+      }),
+    ).toEqual({
+      weekStart: "2026-12-14",
+      rows: [{ rank: 1, name: "A", score: 88.5, previousRank: null }],
+    });
+    const m = parseMatrix({
+      surfaces: [{ model_id: "gpt", name: "ChatGPT", weight: 0.3 }],
+      rows: [{ rank: 1, name: "A", cells: [{ model_id: "gpt", trials: 5, mentions: 3 }] }],
+    });
+    expect(m.rows[0]?.cells["gpt"]).toEqual({ trials: 5, mentions: 3 });
+    expect(parseCategories(null)).toEqual([]);
+  });
+});
