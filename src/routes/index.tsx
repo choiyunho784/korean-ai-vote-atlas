@@ -1,11 +1,19 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 
 import { CategoryList, levelLabel } from "@/components/genrank/CategoryList";
-import { ERROR_TEXT, MatrixCard, Notice, RankingsCard } from "@/components/genrank/Panels";
+import { AiWinnersCard, QuizCard } from "@/components/genrank/Insights";
+import {
+  ERROR_TEXT,
+  MatrixCard,
+  Notice,
+  RankingsCard,
+  SourceLink,
+} from "@/components/genrank/Panels";
+import { FEATURED_CATEGORY_KEYS } from "@/lib/genrank";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { categoriesQuery } from "@/lib/genrank.queries";
 
@@ -13,6 +21,7 @@ const searchSchema = z.object({
   c: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
   lv: z.string().optional().catch(undefined),
+  pick: z.string().optional().catch(undefined),
 });
 
 const TITLE = "AI 6인 표심 — GenRank";
@@ -56,7 +65,13 @@ function IndexError({ reset }: ErrorComponentProps) {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({
+  children,
+  sourceKey = null,
+}: {
+  children: React.ReactNode;
+  sourceKey?: string | null;
+}) {
   return (
     <div className="min-h-screen bg-background" style={{ backgroundImage: "var(--gradient-glow)" }}>
       <div className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-10">
@@ -71,6 +86,9 @@ function Shell({ children }: { children: React.ReactNode }) {
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground sm:text-base">
             여섯 AI에게 같은 질문을 던졌습니다. 어떤 브랜드가 가장 많은 표를 얻었을까요?
           </p>
+          <div className="mt-4">
+            <SourceLink categoryKey={sourceKey} />
+          </div>
         </header>
         {children}
       </div>
@@ -126,6 +144,15 @@ function Index() {
     [levels, categories],
   );
 
+  const featured = useMemo(
+    () =>
+      FEATURED_CATEGORY_KEYS.flatMap((key) => {
+        const found = categories.find((c) => c.key === key);
+        return found ? [found] : [];
+      }),
+    [categories],
+  );
+
   if (result.error) {
     return (
       <Shell>
@@ -156,7 +183,35 @@ function Index() {
   };
 
   return (
-    <Shell>
+    <Shell sourceKey={selected?.key ?? null}>
+      {featured.length > 0 && (
+        <nav aria-label="추천 카테고리" className="mb-6">
+          <p className="mb-2 text-xs font-semibold text-amber">추천 카테고리</p>
+          <ul className="flex flex-wrap gap-2">
+            {featured.map((c) => {
+              const active = c.key === selected?.key;
+              return (
+                <li key={c.key}>
+                  <Link
+                    to="/"
+                    search={(prev) => ({ ...prev, c: c.key, pick: undefined })}
+                    resetScroll={false}
+                    aria-current={active ? "true" : undefined}
+                    className={
+                      active
+                        ? "inline-block rounded-full border border-primary bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                        : "inline-block rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition-colors outline-hidden hover:border-primary/60 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+                    }
+                  >
+                    {c.name}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
+
       <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <Stat label="전체 카테고리" value={categories.length.toLocaleString("ko-KR")} />
         {levelCounts.slice(0, 3).map((l) => (
@@ -227,6 +282,19 @@ function Index() {
                 </dl>
               </div>
 
+              <QuizCard
+                categoryKey={selected.key}
+                pick={search.pick ?? null}
+                onPick={(slug) =>
+                  void navigate({
+                    to: ".",
+                    search: (prev) => ({ ...prev, pick: slug ?? undefined }),
+                    replace: true,
+                    resetScroll: false,
+                  })
+                }
+              />
+              <AiWinnersCard categoryKey={selected.key} />
               <RankingsCard categoryKey={selected.key} />
               <MatrixCard categoryKey={selected.key} />
             </>

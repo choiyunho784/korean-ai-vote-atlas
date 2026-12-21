@@ -31,6 +31,7 @@ export type Category = {
 };
 export type RankingRow = {
   rank: number;
+  slug: string;
   name: string;
   score: number | null;
   previousRank: number | null;
@@ -38,7 +39,12 @@ export type RankingRow = {
 export type Rankings = { weekStart: string | null; rows: RankingRow[] };
 export type Surface = { modelId: string; name: string; weight: number | null };
 export type MatrixCell = { trials: number; mentions: number };
-export type MatrixRow = { rank: number; name: string; cells: Record<string, MatrixCell> };
+export type MatrixRow = {
+  rank: number;
+  slug: string;
+  name: string;
+  cells: Record<string, MatrixCell>;
+};
 export type Matrix = { surfaces: Surface[]; rows: MatrixRow[] };
 
 type Rec = Record<string, unknown>;
@@ -84,6 +90,7 @@ export function parseRankings(json: unknown): Rankings {
       const r = rec(item);
       return {
         rank: num(r["rank"]) ?? i + 1,
+        slug: str(r["slug"]) || str(r["name"]),
         name: str(r["name"]),
         score: num(r["score"]),
         previousRank: num(r["previous_rank"]),
@@ -111,7 +118,12 @@ export function parseMatrix(json: unknown): Matrix {
         if (id !== "")
           cells[id] = { trials: num(c["trials"]) ?? 0, mentions: num(c["mentions"]) ?? 0 };
       }
-      return { rank: num(r["rank"]) ?? i + 1, name: str(r["name"]), cells };
+      return {
+        rank: num(r["rank"]) ?? i + 1,
+        slug: str(r["slug"]) || str(r["name"]),
+        name: str(r["name"]),
+        cells,
+      };
     }),
   };
 }
@@ -132,4 +144,86 @@ export function rankChange(rank: number, previousRank: number | null): RankChang
 export function mentionRate(cell: MatrixCell | undefined): number | null {
   if (!cell || cell.trials <= 0) return null;
   return Math.min(1, Math.max(0, cell.mentions / cell.trials));
+}
+
+export const GENRANK_SITE = "https://www.genrank.com/ko-kr";
+
+// Public GenRank page for a category, used for every "출처" link.
+export function sourceUrl(key: string | null): string {
+  return key ? `${GENRANK_SITE}/c/${encodeURIComponent(key)}` : GENRANK_SITE;
+}
+
+// Home page shortcut chips, in the order the owner asked for.
+export const FEATURED_CATEGORY_KEYS = [
+  "places-travel-islands",
+  "places-cafes",
+  "products-food-frozen",
+  "services-restaurant-brands",
+  "services-beauty-barber",
+  "content-tv-variety",
+] as const;
+
+// The brand ranked best overall among the matrix rows.
+export function overallLeader(matrix: Matrix): MatrixRow | null {
+  let best: MatrixRow | null = null;
+  for (const row of matrix.rows) if (best === null || row.rank < best.rank) best = row;
+  return best;
+}
+
+export type SurfaceWinner = {
+  surface: Surface;
+  winner: MatrixRow | null;
+  mentions: number;
+  // True when this AI's most-mentioned brand is not the overall #1.
+  dissent: boolean;
+};
+
+// Each AI's most-mentioned brand. Ties go to the better overall rank.
+export function surfaceWinners(matrix: Matrix): SurfaceWinner[] {
+  const leader = overallLeader(matrix);
+  return matrix.surfaces.map((surface) => {
+    let winner: MatrixRow | null = null;
+    let mentions = 0;
+    for (const row of matrix.rows) {
+      const m = row.cells[surface.modelId]?.mentions ?? 0;
+      if (m > mentions || (m === mentions && m > 0 && winner !== null && row.rank < winner.rank)) {
+        winner = row;
+        mentions = m;
+      }
+    }
+    return {
+      surface,
+      winner,
+      mentions,
+      dissent: winner !== null && leader !== null && winner.slug !== leader.slug,
+    };
+  });
+}
+
+export type QuizResult = {
+  name: string;
+  rank: number;
+  score: number | null;
+  totalMentions: number;
+  // How many AIs mentioned this brand more than any other.
+  firstPlaceVotes: number;
+  surfaceCount: number;
+};
+
+export function quizResult(
+  slug: string,
+  matrix: Matrix,
+  rankings: Rankings | null,
+): QuizResult | null {
+  const row = matrix.rows.find((r) => r.slug === slug);
+  if (!row) return null;
+  const ranked = rankings?.rows.find((r) => r.slug === slug);
+  return {
+    name: row.name,
+    rank: ranked?.rank ?? row.rank,
+    score: ranked?.score ?? null,
+    totalMentions: Object.values(row.cells).reduce((sum, c) => sum + c.mentions, 0),
+    firstPlaceVotes: surfaceWinners(matrix).filter((w) => w.winner?.slug === slug).length,
+    surfaceCount: matrix.surfaces.length,
+  };
 }

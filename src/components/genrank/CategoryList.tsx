@@ -73,7 +73,7 @@ export function CategoryList({
             <li key={c.key}>
               <Link
                 to="/"
-                search={(prev) => ({ ...prev, c: c.key })}
+                search={(prev) => ({ ...prev, c: c.key, pick: undefined })}
                 {...(onSelect ? { onClick: onSelect } : {})}
                 aria-current={active ? "true" : undefined}
                 className={cn(

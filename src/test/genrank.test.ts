@@ -7,7 +7,10 @@ import {
   parseCategories,
   parseMatrix,
   parseRankings,
+  quizResult,
   rankChange,
+  sourceUrl,
+  surfaceWinners,
 } from "@/lib/genrank";
 
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
@@ -73,7 +76,7 @@ describe("response parsing", () => {
       }),
     ).toEqual({
       weekStart: "2026-12-14",
-      rows: [{ rank: 1, name: "A", score: 88.5, previousRank: null }],
+      rows: [{ rank: 1, slug: "A", name: "A", score: 88.5, previousRank: null }],
     });
     const m = parseMatrix({
       surfaces: [{ model_id: "gpt", name: "ChatGPT", weight: 0.3 }],
@@ -91,5 +94,49 @@ describe("cache freshness", () => {
     expect(isFresh(at, t + 4 * 60 * 1000 + 59_000)).toBe(true);
     expect(isFresh(at, t + 5 * 60 * 1000)).toBe(false);
     expect(isFresh("nonsense", t)).toBe(false);
+  });
+});
+
+describe("AI별 1위 and the quiz", () => {
+  const surfaces = ["x", "y", "z"].map((id) => ({ modelId: id, name: id, weight: null }));
+  const row = (rank: number, slug: string, m: [number, number, number]) => ({
+    rank,
+    slug,
+    name: slug,
+    cells: {
+      x: { trials: 10, mentions: m[0] },
+      y: { trials: 10, mentions: m[1] },
+      z: { trials: 10, mentions: m[2] },
+    },
+  });
+  const matrix = { surfaces, rows: [row(1, "a", [9, 4, 5]), row(2, "b", [3, 8, 5])] };
+
+  it("picks each AI's most-mentioned brand and flags dissent from the overall #1", () => {
+    const w = surfaceWinners(matrix);
+    expect(w.map((x) => [x.winner?.slug, x.mentions, x.dissent])).toEqual([
+      ["a", 9, false],
+      ["b", 8, true],
+      ["a", 5, false], // tie goes to the better overall rank
+    ]);
+  });
+
+  it("reports rank, score, total mentions and first-place votes for a pick", () => {
+    const rankings = {
+      weekStart: null,
+      rows: [{ rank: 2, slug: "b", name: "b", score: 71.25, previousRank: 2 }],
+    };
+    expect(quizResult("b", matrix, rankings)).toEqual({
+      name: "b",
+      rank: 2,
+      score: 71.25,
+      totalMentions: 16,
+      firstPlaceVotes: 1,
+      surfaceCount: 3,
+    });
+    expect(quizResult("nope", matrix, rankings)).toBeNull();
+  });
+
+  it("links sources to the category's GenRank page", () => {
+    expect(sourceUrl("places-cafes")).toBe("https://www.genrank.com/ko-kr/c/places-cafes");
   });
 });

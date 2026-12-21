@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Minus, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Minus, RefreshCw, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   mentionRate,
   rankChange,
+  sourceUrl,
   type GenrankError,
   type Matrix,
   type RankingRow,
@@ -22,25 +23,48 @@ export const ERROR_TEXT: Record<GenrankError, string> = {
   upstream: "GenRank에서 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
 };
 
+export function SourceLink({ categoryKey }: { categoryKey: string | null }) {
+  return (
+    <a
+      href={sourceUrl(categoryKey)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors outline-hidden hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      출처: GenRank.com
+      <ExternalLink className="size-3.5" aria-hidden="true" />
+    </a>
+  );
+}
+
 export function Card({
   title,
   description,
   aside,
+  sourceKey,
   children,
 }: {
   title: string;
   description?: string;
   aside?: ReactNode;
+  sourceKey?: string;
   children: ReactNode;
 }) {
   return (
     <section className="rounded-3xl border border-border bg-card p-4 shadow-card sm:p-6">
-      <header className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-bold tracking-tight">{title}</h2>
-          {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      <header className="mb-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+          </div>
+          {aside && <div className="shrink-0">{aside}</div>}
         </div>
-        {aside && <div className="shrink-0">{aside}</div>}
+        {sourceKey !== undefined && (
+          <div className="mt-3">
+            <SourceLink categoryKey={sourceKey} />
+          </div>
+        )}
       </header>
       {children}
     </section>
@@ -67,7 +91,7 @@ export function Notice({ message, onRetry }: { message: string; onRetry?: () => 
   );
 }
 
-function Rows({ count }: { count: number }) {
+export function Rows({ count }: { count: number }) {
   return (
     <div className="space-y-2" aria-busy="true" aria-label="불러오는 중">
       {Array.from({ length: count }, (_, i) => (
@@ -91,6 +115,7 @@ export function RankingsCard({ categoryKey }: { categoryKey: string }) {
   return (
     <Card
       title="브랜드 순위"
+      sourceKey={categoryKey}
       description="여섯 AI의 답변을 종합한 이번 주 점수와 지난주 대비 변동"
       aside={
         week ? (
@@ -126,7 +151,7 @@ function RankingList({ rows }: { rows: RankingRow[] }) {
           const pct = max > 0 && r.score !== null ? Math.max(2, (r.score / max) * 100) : 0;
           return (
             <li
-              key={`${r.rank}-${r.name}`}
+              key={r.slug}
               className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-secondary/40 px-3 py-2.5"
             >
               <span
@@ -213,6 +238,7 @@ export function MatrixCard({ categoryKey }: { categoryKey: string }) {
   return (
     <Card
       title="AI별 표심"
+      sourceKey={categoryKey}
       description="각 AI에게 물었을 때 브랜드가 언급된 비율 (언급 수 / 질문 수) · 상위 10개"
     >
       {q.isPending ? (
@@ -262,7 +288,7 @@ function MatrixTable({ matrix }: { matrix: Matrix }) {
         </thead>
         <tbody>
           {matrix.rows.map((row) => (
-            <tr key={`${row.rank}-${row.name}`}>
+            <tr key={row.slug}>
               <th
                 scope="row"
                 className="sticky left-0 z-10 max-w-36 bg-card pr-2 text-left font-semibold"
